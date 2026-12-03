@@ -21,6 +21,12 @@ The project URL is prefilled from your message. The app treats `your_publishable
 
 The SQL makes the library metadata readable without signing in and allows only authenticated users to change it. The `family-media` storage bucket is public so anyone with access to the site can stream its MP3s and view cover art. Upload, replacement, and deletion require a signed-in account. Do not upload audio or artwork that should remain private.
 
+## Deploy to GitHub Pages
+
+The included workflow builds and deploys the site from the `main` branch. In the GitHub repository settings, add the Supabase publishable key as an Actions secret named `VITE_SUPABASE_ANON_KEY`, then enable **Settings → Pages → GitHub Actions**. The project URL is set in the workflow. The site is served from `/shaystream/`.
+
+The publishable key is included in the public browser bundle at build time; this is expected for Supabase client apps. Never use a `service_role` or secret API key here.
+
 ## What is saved
 
 Track details and lyrics live in Supabase and are cached in the browser's local storage for a quicker return visit. The selected theme, current track, playback position, and volume are also saved locally. MP3 and artwork files are stored in Supabase Storage rather than browser storage; Kinescope videos stay hosted by Kinescope and are embedded by video ID.

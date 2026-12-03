@@ -17,6 +17,9 @@ create table if not exists public.tracks (
 
 alter table public.tracks enable row level security;
 
+grant select on public.tracks to anon, authenticated;
+grant insert, update, delete on public.tracks to authenticated;
+
 drop policy if exists "Anyone can read the family library" on public.tracks;
 create policy "Anyone can read the family library"
   on public.tracks for select
