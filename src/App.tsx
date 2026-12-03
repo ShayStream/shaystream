@@ -33,6 +33,7 @@ import {
   useState,
 } from "react";
 import { supabase, type Track, type TrackDraft, getMediaUrl } from "./lib/supabase";
+import { getSunoEmbedUrl, normalizeSunoSongUrl } from "./lib/suno";
 
 type Theme = "system" | "light" | "dark";
 type LibraryFilter = "all" | "songs" | "videos";
@@ -110,6 +111,8 @@ function App() {
   const currentAudioUrl = currentTrack?.audio_path
     ? getMediaUrl(currentTrack.audio_path)
     : null;
+  const currentSunoUrl = currentTrack?.suno_url ?? null;
+  const currentSunoEmbedUrl = getSunoEmbedUrl(currentSunoUrl);
   const currentCoverUrl = getMediaUrl(currentTrack?.cover_path ?? null);
   const isManager = Boolean(session?.user);
   const playerIsPlaying = currentAudioUrl ? isPlaying : isPlayingLocalOnly;
@@ -127,7 +130,7 @@ function App() {
     const { data, error: loadError } = await supabase
       .from("tracks")
       .select(
-        "id,title,artist,album,media_type,audio_path,kinescope_id,lyrics,cover_path,created_at,updated_at",
+        "id,title,artist,album,media_type,audio_path,suno_url,kinescope_id,lyrics,cover_path,created_at,updated_at",
       )
       .order("updated_at", { ascending: false });
 
@@ -239,7 +242,7 @@ function App() {
     return tracks.filter((track) => {
       const matchesFilter =
         filter === "all" ||
-        (filter === "songs" && Boolean(track.audio_path)) ||
+        (filter === "songs" && Boolean(track.audio_path || track.suno_url)) ||
         (filter === "videos" && Boolean(track.kinescope_id));
       const matchesSearch =
         !query ||
@@ -312,6 +315,13 @@ function App() {
     setNotice("");
 
     try {
+      const sunoUrl = draft.suno_url?.trim()
+        ? normalizeSunoSongUrl(draft.suno_url)
+        : null;
+      if (draft.suno_url?.trim() && !sunoUrl) {
+        throw new Error("Enter a valid public Suno song link.");
+      }
+
       const uploadFile = async (file: File, folder: string) => {
         const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
         const path = `${folder}/${crypto.randomUUID()}-${safeName}`;
@@ -323,7 +333,7 @@ function App() {
       };
 
       const audioPath =
-        draft.media_type === "video"
+        draft.media_type === "video" || sunoUrl
           ? null
           : draft.audioFile
             ? await uploadFile(draft.audioFile, "audio")
@@ -339,6 +349,7 @@ function App() {
         album: draft.album.trim(),
         media_type: draft.media_type,
         audio_path: audioPath,
+        suno_url: draft.media_type === "video" ? null : sunoUrl,
         kinescope_id:
           draft.media_type === "audio" ? null : draft.kinescope_id?.trim() || null,
         lyrics: draft.lyrics?.trim() || null,
@@ -630,6 +641,7 @@ function App() {
                           <Music2 size={29} strokeWidth={1.35} />
                         )}
                         {track.kinescope_id && <span className="video-tag"><Play size={11} fill="currentColor" /> VIDEO</span>}
+                        {track.suno_url && <span className="suno-tag">SUNO</span>}
                         <span className="cover-play"><Play size={18} fill="currentColor" /></span>
                       </div>
                     </button>
@@ -679,6 +691,35 @@ function App() {
                 );
               })}
             </div>
+          )}
+
+          {currentSunoEmbedUrl && currentSunoUrl && (
+            <section className="video-section suno-section">
+              <div className="video-heading">
+                <div>
+                  <span className="eyebrow"><span className="eyebrow-line" /> SUNO PLAYER</span>
+                  <h2>{currentTrack?.title}</h2>
+                  <p>{currentTrack?.artist}</p>
+                </div>
+                <a
+                  className="suno-open-link"
+                  href={currentSunoUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open in Suno
+                </a>
+              </div>
+              <div className="video-frame suno-frame">
+                <iframe
+                  src={currentSunoEmbedUrl}
+                  title={`${currentTrack?.title ?? "Song"} on Suno`}
+                  allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+                  allowFullScreen
+                  loading="lazy"
+                />
+              </div>
+            </section>
           )}
 
           {currentTrack?.kinescope_id && (
@@ -741,7 +782,8 @@ function App() {
               className="play-button"
               aria-label={isPlaying ? "Pause" : "Play"}
               onClick={() => void togglePlayback()}
-              disabled={!currentTrack && !tracks.length}
+              disabled={Boolean(currentSunoEmbedUrl) || (!currentTrack && !tracks.length)}
+              title={currentSunoEmbedUrl ? "Use the Suno player above" : undefined}
             >
               {playerIsPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
             </button>
@@ -948,6 +990,7 @@ function TrackDialog({
   const [album, setAlbum] = useState(track?.album ?? "");
   const [lyrics, setLyrics] = useState(track?.lyrics ?? "");
   const [kinescopeId, setKinescopeId] = useState(track?.kinescope_id ?? "");
+  const [sunoUrl, setSunoUrl] = useState(track?.suno_url ?? "");
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [mediaType, setMediaType] = useState<Track["media_type"]>(
@@ -963,6 +1006,7 @@ function TrackDialog({
       return;
     }
     setValidationError("");
+    if (file) setSunoUrl("");
     setAudioFile(file);
   };
 
@@ -983,8 +1027,20 @@ function TrackDialog({
       setValidationError("Add a title so your family can find this item.");
       return;
     }
-    if (mediaType !== "video" && !audioFile && !track?.audio_path) {
-      setValidationError("Choose an MP3 file for this song.");
+    const normalizedSunoUrl = sunoUrl.trim()
+      ? normalizeSunoSongUrl(sunoUrl)
+      : null;
+    if (sunoUrl.trim() && !normalizedSunoUrl) {
+      setValidationError("Paste a public Suno song link, such as https://suno.com/song/...");
+      return;
+    }
+    if (
+      mediaType !== "video" &&
+      !audioFile &&
+      !normalizedSunoUrl &&
+      !(track?.audio_path && !track.suno_url)
+    ) {
+      setValidationError("Choose an MP3 file or add a public Suno song link.");
       return;
     }
     if (mediaType !== "audio" && !kinescopeId.trim()) {
@@ -999,6 +1055,7 @@ function TrackDialog({
       album,
       media_type: mediaType,
       audio_path: track?.audio_path ?? null,
+      suno_url: normalizedSunoUrl,
       kinescope_id: kinescopeId,
       lyrics,
       cover_path: track?.cover_path ?? null,
@@ -1042,21 +1099,37 @@ function TrackDialog({
             <label>
               This item is
               <select value={mediaType} onChange={(event) => setMediaType(event.target.value as Track["media_type"])}>
-                <option value="audio">An MP3 song</option>
+                <option value="audio">An MP3 or Suno song</option>
                 <option value="video">A Kinescope video</option>
                 <option value="both">A song and a video</option>
               </select>
             </label>
           </div>
           {mediaType !== "video" && (
-            <label className="upload-field">
-              <span className="upload-copy">
-                <ArrowDownToLine size={17} />
-                <span><strong>{audioFile?.name ?? (track?.audio_path ? "Replace the MP3 (optional)" : "Choose an MP3 file")}</strong><small>MP3 audio, up to 100 MB</small></span>
-              </span>
-              <input type="file" accept=".mp3,audio/mpeg" onChange={handleAudio} />
-              <span className="upload-browse">Browse</span>
-            </label>
+            <>
+              <label>
+                Suno published song link
+                <input
+                  type="url"
+                  value={sunoUrl}
+                  onChange={(event) => {
+                    setSunoUrl(event.target.value);
+                    if (event.target.value.trim()) setAudioFile(null);
+                    setValidationError("");
+                  }}
+                  placeholder="https://suno.com/song/..."
+                />
+                <small className="field-hint">Paste the public link to your published Suno song.</small>
+              </label>
+              <label className="upload-field">
+                <span className="upload-copy">
+                  <ArrowDownToLine size={17} />
+                  <span><strong>{audioFile?.name ?? (track?.audio_path ? "Replace the MP3 (optional)" : "Choose an MP3 file (optional)")}</strong><small>Use an MP3 file instead of a Suno link, up to 100 MB</small></span>
+                </span>
+                <input type="file" accept=".mp3,audio/mpeg" onChange={handleAudio} />
+                <span className="upload-browse">Browse</span>
+              </label>
+            </>
           )}
           {mediaType !== "audio" && (
             <label>

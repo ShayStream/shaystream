@@ -8,12 +8,16 @@ create table if not exists public.tracks (
   media_type text not null default 'audio'
     check (media_type in ('audio', 'video', 'both')),
   audio_path text,
+  suno_url text,
   kinescope_id text,
   lyrics text,
   cover_path text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.tracks
+  add column if not exists suno_url text;
 
 alter table public.tracks enable row level security;
 

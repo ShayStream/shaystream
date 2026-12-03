@@ -17,6 +17,7 @@ export type Track = {
   album: string;
   media_type: "audio" | "video" | "both";
   audio_path: string | null;
+  suno_url: string | null;
   kinescope_id: string | null;
   lyrics: string | null;
   cover_path: string | null;

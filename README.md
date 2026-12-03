@@ -1,6 +1,6 @@
 # ShayStreams
 
-A family music library for MP3s, Kinescope videos, and lyrics. Browse and play without signing in; sign in with an account created in Supabase to add, edit, or remove content.
+A family music library for MP3s, published Suno songs, Kinescope videos, and lyrics. Browse and play without signing in; sign in with an account created in Supabase to add, edit, or remove content.
 
 ## Run locally
 
@@ -19,7 +19,7 @@ The project URL is prefilled from your message. The app treats `your_publishable
 4. In **Authentication → Providers / Sign Up**, disable public sign-ups. Create each family editor account yourself in **Authentication → Users**.
 5. Restart the Vite server after editing `.env.local`.
 
-The SQL makes the library metadata readable without signing in and allows only authenticated users to change it. The `family-media` storage bucket is public so anyone with access to the site can stream its MP3s and view cover art. Upload, replacement, and deletion require a signed-in account. Do not upload audio or artwork that should remain private.
+The SQL makes the library metadata readable without signing in and allows only authenticated users to change it. The `family-media` storage bucket is public so anyone with access to the site can stream its MP3s and view cover art. Public Suno songs are embedded from Suno and do not need to be uploaded. Upload, replacement, and deletion require a signed-in account. Do not upload audio or artwork that should remain private.
 
 ## Deploy to GitHub Pages
 
@@ -29,4 +29,4 @@ The publishable key is included in the public browser bundle at build time; this
 
 ## What is saved
 
-Track details and lyrics live in Supabase and are cached in the browser's local storage for a quicker return visit. The selected theme, current track, playback position, and volume are also saved locally. MP3 and artwork files are stored in Supabase Storage rather than browser storage; Kinescope videos stay hosted by Kinescope and are embedded by video ID.
+Track details, Suno links, and lyrics live in Supabase and are cached in the browser's local storage for a quicker return visit. The selected theme, current track, playback position, and volume are also saved locally. MP3 and artwork files are stored in Supabase Storage rather than browser storage; Kinescope videos stay hosted by Kinescope and are embedded by video ID; Suno songs use Suno's public embed player.
