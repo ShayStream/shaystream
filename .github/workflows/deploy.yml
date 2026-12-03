@@ -28,7 +28,7 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --fund=false --fetch-retries=5 --fetch-timeout=600000
       - name: Build site
-        run: npm run build -- --mode github-pages
+        run: npm run build
         env:
           VITE_SUPABASE_URL: https://wcesdatbaxtnbgvpmxkr.supabase.co
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}

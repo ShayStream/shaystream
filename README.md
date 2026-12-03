@@ -23,7 +23,7 @@ The SQL makes the library metadata readable without signing in and allows only a
 
 ## Deploy to GitHub Pages
 
-The included workflow builds and deploys the site from the `main` branch. In the GitHub repository settings, add the Supabase publishable key as an Actions secret named `VITE_SUPABASE_ANON_KEY`, then enable **Settings → Pages → GitHub Actions**. The project URL is set in the workflow. The site is served from `/shaystream/`.
+The included workflow builds and deploys the site from the `main` branch. In the GitHub repository settings, add the Supabase publishable key as an Actions secret named `VITE_SUPABASE_ANON_KEY`, then enable **Settings → Pages → GitHub Actions**. The project URL is set in the workflow. The site is served from the domain root at `https://shaystream.github.io/`.
 
 The publishable key is included in the public browser bundle at build time; this is expected for Supabase client apps. Never use a `service_role` or secret API key here.
 
