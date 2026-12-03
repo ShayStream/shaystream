@@ -4,7 +4,7 @@ A family music library for MP3s, Kinescope videos, and lyrics. Browse and play w
 
 ## Run locally
 
-1. Install Node.js 20 or newer.
+1. Install Node.js 22 or newer.
 2. From this folder, run `npm install`.
 3. Copy `.env.example` to `.env.local` and replace `your_publishable_key` with the publishable key from your Supabase project's API settings.
 4. Run `npm run dev`, then open the local URL printed by Vite.
