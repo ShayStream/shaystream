@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pages
+  group: shaystream-pages
   cancel-in-progress: true
 
 jobs:
