@@ -1831,7 +1831,7 @@ function TrackDialog({
           {validationError && <div className="form-error" role="alert">{validationError}</div>}
           <div className="form-row">
             <label>
-              Title <span className="required">*</span>
+              <span className="field-label">Title <span className="required">*</span></span>
               <input value={title} onChange={(event) => setTitle(event.target.value)} required placeholder="Song or video title" />
             </label>
             <label>
@@ -1924,7 +1924,7 @@ function TrackDialog({
           )}
           {mediaType !== "audio" && (
             <label>
-              Kinescope video ID <span className="required">*</span>
+              <span className="field-label">Kinescope video ID <span className="required">*</span></span>
               <input value={kinescopeId} onChange={(event) => setKinescopeId(event.target.value)} placeholder="The ID from your Kinescope video link" />
               <small className="field-hint">Paste just the ID, not the full embed URL.</small>
             </label>

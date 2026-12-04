@@ -457,7 +457,8 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 }
 .dialog-form textarea { resize: vertical; line-height: 1.55; }
 .dialog-form input::placeholder, .dialog-form textarea::placeholder { color: #9da69f; }
-.required { color: #b35e4e; }
+.field-label { display: flex; align-items: baseline; gap: 3px; }
+.required { color: #b35e4e; font-size: 15px; font-weight: 700; line-height: 1; }
 .submit-button { width: 100%; margin-top: 3px; }
 .forgot-password-row { display: flex; justify-content: flex-end; margin-top: -7px; }
 .forgot-password-row .text-button { font-size: 10px; }
