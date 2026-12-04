@@ -49,6 +49,12 @@ import { getSunoEmbedUrl, normalizeSunoSongUrl } from "./lib/suno";
 type Theme = "system" | "light" | "dark";
 type LibraryFilter = "all" | "songs" | "videos" | "roles";
 
+const THEME_OPTIONS: { value: Theme; label: string }[] = [
+  { value: "system", label: "Device" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
+
 const TRACKS_CACHE_KEY = "shaystreams-tracks-v1";
 const PLAYER_CACHE_KEY = "shaystreams-player-v1";
 const THEME_CACHE_KEY = "shaystreams-theme-v1";
@@ -118,6 +124,7 @@ function App() {
     const saved = localStorage.getItem(THEME_CACHE_KEY);
     return saved === "light" || saved === "dark" ? saved : "system";
   });
+  const [isThemeMenuOpen, setIsThemeMenuOpen] = useState(false);
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
   const [showLyrics, setShowLyrics] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
@@ -133,6 +140,9 @@ function App() {
   const audioRef = useRef<HTMLAudioElement>(null);
   const playOnSelect = useRef(false);
   const tracksLoadRequest = useRef(0);
+  const themeSelectRef = useRef<HTMLDivElement>(null);
+  const themeTriggerRef = useRef<HTMLButtonElement>(null);
+  const themeOptionRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const currentTrack = tracks.find((track) => track.id === currentTrackId) ?? null;
   const currentAudioUrl = currentTrack?.audio_path
@@ -305,6 +315,23 @@ function App() {
     mediaQuery.addEventListener("change", updateTheme);
     return () => mediaQuery.removeEventListener("change", updateTheme);
   }, [theme]);
+
+  useEffect(() => {
+    if (!isThemeMenuOpen) return;
+
+    const selectedIndex = THEME_OPTIONS.findIndex((option) => option.value === theme);
+    themeOptionRefs.current[selectedIndex]?.focus();
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !themeSelectRef.current?.contains(event.target)
+      ) {
+        setIsThemeMenuOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    return () => document.removeEventListener("pointerdown", closeOnOutsidePointer);
+  }, [isThemeMenuOpen, theme]);
 
   useEffect(() => {
     if (audioRef.current) audioRef.current.volume = volume;
@@ -630,19 +657,85 @@ function App() {
               </button>
             )}
           </label>
-          <label className="theme-select">
-            <span className="theme-icon">{themeIcon}</span>
-            <select
-              aria-label="Color theme"
-              value={theme}
-              onChange={(event) => setTheme(event.target.value as Theme)}
+          <div className="theme-select" ref={themeSelectRef}>
+            <button
+              ref={themeTriggerRef}
+              className="theme-select-trigger"
+              type="button"
+              aria-label={`Color theme: ${THEME_OPTIONS.find((option) => option.value === theme)?.label}`}
+              aria-haspopup="menu"
+              aria-expanded={isThemeMenuOpen}
+              aria-controls="theme-menu"
+              onClick={() => setIsThemeMenuOpen((open) => !open)}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                  event.preventDefault();
+                  setIsThemeMenuOpen(true);
+                }
+              }}
             >
-              <option value="system">Device</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </select>
-            <ChevronDown size={14} className="select-chevron" />
-          </label>
+              <span className="theme-icon" aria-hidden="true">{themeIcon}</span>
+              <span>{THEME_OPTIONS.find((option) => option.value === theme)?.label}</span>
+              <ChevronDown size={14} className="theme-chevron" aria-hidden="true" />
+            </button>
+            {isThemeMenuOpen && (
+              <div
+                id="theme-menu"
+                className="theme-menu"
+                role="menu"
+                aria-label="Color theme options"
+                onKeyDown={(event) => {
+                  const options = themeOptionRefs.current.filter(
+                    (option): option is HTMLButtonElement => option !== null,
+                  );
+                  const focusedIndex = options.findIndex(
+                    (option) => option === document.activeElement,
+                  );
+                  let nextIndex: number | null = null;
+                  if (event.key === "ArrowDown") {
+                    nextIndex = (focusedIndex + 1) % options.length;
+                  } else if (event.key === "ArrowUp") {
+                    nextIndex = (focusedIndex - 1 + options.length) % options.length;
+                  } else if (event.key === "Home") {
+                    nextIndex = 0;
+                  } else if (event.key === "End") {
+                    nextIndex = options.length - 1;
+                  } else if (event.key === "Escape") {
+                    setIsThemeMenuOpen(false);
+                    themeTriggerRef.current?.focus();
+                  } else if (event.key === "Tab") {
+                    setIsThemeMenuOpen(false);
+                  }
+                  if (nextIndex !== null) {
+                    event.preventDefault();
+                    options[nextIndex]?.focus();
+                  }
+                }}
+              >
+                {THEME_OPTIONS.map((option, index) => (
+                  <button
+                    key={option.value}
+                    ref={(element) => {
+                      themeOptionRefs.current[index] = element;
+                    }}
+                    className="theme-menu-item"
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={theme === option.value}
+                    tabIndex={theme === option.value ? 0 : -1}
+                    onClick={() => {
+                      setTheme(option.value);
+                      setIsThemeMenuOpen(false);
+                      themeTriggerRef.current?.focus();
+                    }}
+                  >
+                    <span>{option.label}</span>
+                    {theme === option.value && <Check size={15} aria-hidden="true" />}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           {session?.user ? (
             <button className="account-button signed-in" onClick={() => void signOut()}>
               <span className="avatar">{session?.user.email?.slice(0, 1).toUpperCase()}</span>

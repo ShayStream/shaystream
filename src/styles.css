@@ -97,23 +97,59 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .search-box input::placeholder { color: var(--muted); }
 .search-clear { width: 23px !important; height: 23px !important; }
 .theme-select {
-  display: flex;
-  align-items: center;
-  gap: 7px;
   height: 38px;
   position: relative;
-  padding: 0 10px;
   border: 1px solid var(--line);
   border-radius: 11px;
   color: var(--muted);
   background: var(--surface);
-  cursor: pointer;
 }
 .theme-select:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-pale); }
+.theme-select-trigger {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: inherit;
+  color: var(--ink);
+  background: transparent;
+  cursor: pointer;
+  font-size: 11px;
+}
 .theme-icon { display: flex; align-items: center; }
-.theme-select select { appearance: none; cursor: pointer; color: var(--ink); background: transparent; border: 0; outline: 0; padding: 4px 14px 4px 0; font-size: 11px; }
-.theme-select select option { color: var(--ink); background: var(--surface); }
-.select-chevron { position: absolute; right: 7px; pointer-events: none; }
+.theme-chevron { flex: 0 0 auto; color: var(--muted); }
+.theme-menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 156px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.theme-menu-item {
+  width: 100%;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--ink);
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font-size: 12px;
+}
+.theme-menu-item:hover, .theme-menu-item:focus-visible { background: var(--surface-hover); }
+.theme-menu-item[aria-checked="true"] { color: var(--accent-strong); background: var(--accent-pale); font-weight: 600; }
 .account-button {
   min-height: 39px;
   display: inline-flex;
@@ -501,8 +537,8 @@ button:disabled { cursor: not-allowed; opacity: .48; }
   .brand-copy span { display: none; }
   .topbar-actions { gap: 7px; }
   .search-box { width: min(220px, 32vw); height: 36px; }
-  .theme-select { height: 35px; padding: 0 8px; gap: 4px; }
-  .theme-select select { width: 55px; font-size: 10px; }
+  .theme-select { height: 35px; }
+  .theme-select-trigger { gap: 4px; padding: 0 8px; font-size: 10px; }
   .account-button { min-height: 35px; padding: 0 9px; }
   .account-label { display: none; }
   .account-button span:not(.avatar) { display: none; }
@@ -550,10 +586,9 @@ button:disabled { cursor: not-allowed; opacity: .48; }
   .search-box:focus-within { position: absolute; z-index: 3; left: 14px; right: 146px; width: auto; padding: 0 10px; border: 1px solid var(--line); background: var(--surface); }
   .search-box input { width: 0; }
   .search-box:focus-within input { width: 100%; }
-  .theme-select { gap: 2px; padding: 0 5px; }
+  .theme-select-trigger { gap: 2px; padding: 0 5px; font-size: 9px; }
   .theme-icon svg { width: 14px; }
-  .theme-select select { width: 44px; padding-right: 10px; font-size: 9px; }
-  .theme-select .select-chevron { right: 3px; width: 11px; }
+  .theme-chevron { width: 11px; }
   .auth-name-row { grid-template-columns: 1fr; }
   .account-role-row { gap: 8px; }
   .account-role-row select { width: 102px; }
