@@ -655,10 +655,10 @@ function App() {
   return (
     <main className="app-shell" data-theme={resolvedTheme}>
       <header className="topbar">
-        <a className="brand" href="#" aria-label="ShayStreams home">
+        <a className="brand" href="#" aria-label="ShayStream home">
           <span className="brand-mark"><AudioLines size={21} strokeWidth={2.2} /></span>
           <span className="brand-copy">
-            <strong>ShayStreams</strong>
+            <strong>ShayStream</strong>
             <span>music for home</span>
           </span>
         </a>

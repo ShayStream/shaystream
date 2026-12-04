@@ -1,4 +1,4 @@
-# ShayStreams
+# ShayStream
 
 A family music library for MP3s, published Suno tracks, Kinescope videos, and lyrics. Songs can be assigned to Family and Others audiences. Admin accounts manage songs and account roles.
 
@@ -41,4 +41,4 @@ The publishable key is included in the public browser bundle at build time; this
 
 ## What is saved
 
-Track details, Suno links, and lyrics live in Supabase and are cached in the browser's local storage for a quicker return visit. When an MP3 is selected, its embedded title, artist, album, and supported cover-art tags can fill in the track form; manually entered details and selected artwork take precedence. Items without cover art display the ShayStreams AudioLines logo. The selected theme, current track, playback position, and volume are also saved locally. MP3 and artwork files are stored in Supabase Storage rather than browser storage; Kinescope videos stay hosted by Kinescope and are embedded by video ID; public Suno tracks use their service's embed player.
+Track details, Suno links, and lyrics live in Supabase and are cached in the browser's local storage for a quicker return visit. When an MP3 is selected, its embedded title, artist, album, and supported cover-art tags can fill in the track form; manually entered details and selected artwork take precedence. Items without cover art display the ShayStream AudioLines logo. The selected theme, current track, playback position, and volume are also saved locally. MP3 and artwork files are stored in Supabase Storage rather than browser storage; Kinescope videos stay hosted by Kinescope and are embedded by video ID; public Suno tracks use their service's embed player.
