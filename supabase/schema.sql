@@ -9,6 +9,7 @@ create table if not exists public.tracks (
     check (media_type in ('audio', 'video', 'both')),
   audio_path text,
   suno_url text,
+  spotify_url text,
   kinescope_id text,
   audience_roles text[] not null default array['Family']::text[],
   lyrics text,
@@ -19,6 +20,9 @@ create table if not exists public.tracks (
 
 alter table public.tracks
   add column if not exists suno_url text;
+
+alter table public.tracks
+  add column if not exists spotify_url text;
 
 alter table public.tracks
   add column if not exists audience_roles text[] not null
