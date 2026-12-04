@@ -44,6 +44,7 @@ import {
   type TrackDraft,
   getMediaUrl,
 } from "./lib/supabase";
+import { readAudioMetadata } from "./lib/audioMetadata";
 import { getSunoEmbedUrl, normalizeSunoSongUrl } from "./lib/suno";
 
 type Theme = "system" | "light" | "dark";
@@ -960,11 +961,11 @@ function App() {
                 return (
                   <article className={selected ? "track-card selected" : "track-card"} key={track.id}>
                     <button className="cover-button" onClick={() => selectTrack(track)} aria-label={`Play ${track.title}`}>
-                      <div className={`track-cover cover-tone-${index % 5}`}>
+                      <div className={cover ? `track-cover cover-tone-${index % 5}` : "track-cover brand-cover"}>
                         {cover ? (
                           <img src={cover} alt="" loading="lazy" />
                         ) : (
-                          <Music2 size={29} strokeWidth={1.35} />
+                          <AudioLines className="brand-cover-icon" strokeWidth={2.2} />
                         )}
                         {track.kinescope_id && <span className="video-tag"><Play size={11} fill="currentColor" /> VIDEO</span>}
                         {track.suno_url && <span className="suno-tag">SUNO</span>}
@@ -1083,8 +1084,10 @@ function App() {
 
       <footer className="player-bar" aria-label="Music player">
         <div className="now-playing">
-          <div className="mini-cover">
-            {currentCoverUrl ? <img src={currentCoverUrl} alt="" /> : <Music2 size={19} />}
+          <div className={currentCoverUrl ? "mini-cover" : "mini-cover brand-cover"}>
+            {currentCoverUrl
+              ? <img src={currentCoverUrl} alt="" />
+              : <AudioLines className="brand-cover-icon" strokeWidth={2.2} />}
           </div>
           <div className="now-playing-copy">
             <strong>{currentTrack?.title ?? "Pick something to play"}</strong>
@@ -1669,21 +1672,74 @@ function TrackDialog({
   );
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [metadataMessage, setMetadataMessage] = useState("");
   const [mediaType, setMediaType] = useState<Track["media_type"]>(
     track?.media_type ?? (track?.kinescope_id ? "video" : "audio"),
   );
   const [validationError, setValidationError] = useState("");
+  const metadataRequestId = useRef(0);
+  const editedMetadata = useRef({ title: false, artist: false, album: false });
+  const coverWasSelected = useRef(false);
 
   const handleAudio = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0] ?? null;
     if (file && file.type !== "audio/mpeg" && !file.name.toLowerCase().endsWith(".mp3")) {
+      metadataRequestId.current += 1;
+      setAudioFile(null);
+      setMetadataMessage("");
       setValidationError("Please choose an MP3 file.");
       event.target.value = "";
       return;
     }
     setValidationError("");
-    if (file) setSunoUrl("");
+    setMetadataMessage("");
+    if (!file) {
+      metadataRequestId.current += 1;
+      setAudioFile(null);
+      return;
+    }
+
+    setSunoUrl("");
     setAudioFile(file);
+    setMetadataMessage("Reading MP3 tags...");
+    const requestId = ++metadataRequestId.current;
+    void readAudioMetadata(file)
+      .then((metadata) => {
+        if (requestId !== metadataRequestId.current) return;
+
+        const importedFields: string[] = [];
+        if (metadata.title && !editedMetadata.current.title) {
+          setTitle(metadata.title);
+          importedFields.push("title");
+        }
+        if (metadata.artist && !editedMetadata.current.artist) {
+          setArtist(metadata.artist);
+          importedFields.push("artist");
+        }
+        if (metadata.album && !editedMetadata.current.album) {
+          setAlbum(metadata.album);
+          importedFields.push("album");
+        }
+        if (metadata.coverFile && !coverWasSelected.current) {
+          setCoverFile(metadata.coverFile);
+          importedFields.push("cover artwork");
+        }
+
+        if (importedFields.length) {
+          setMetadataMessage(`Imported ${importedFields.join(", ")} from MP3 tags.`);
+        } else if (metadata.title || metadata.artist || metadata.album) {
+          setMetadataMessage("MP3 tags found; keeping the track details you already entered.");
+        } else if (metadata.hasEmbeddedCover) {
+          setMetadataMessage("The embedded artwork format isn't supported. Add a JPG, PNG, WebP, or GIF cover manually.");
+        } else {
+          setMetadataMessage("No title, artist, album, or cover tags found. You can enter the details manually.");
+        }
+      })
+      .catch((error: unknown) => {
+        if (requestId !== metadataRequestId.current) return;
+        const reason = error instanceof Error ? error.message : "Unknown metadata error";
+        setMetadataMessage(`Couldn't read MP3 tags (${reason}). You can enter the details manually.`);
+      });
   };
 
   const handleCover = (event: ChangeEvent<HTMLInputElement>) => {
@@ -1694,6 +1750,7 @@ function TrackDialog({
       return;
     }
     setValidationError("");
+    coverWasSelected.current = true;
     setCoverFile(file);
   };
 
@@ -1765,17 +1822,26 @@ function TrackDialog({
           <div className="form-row">
             <label>
               <span className="field-label">Title <span className="required">*</span></span>
-              <input value={title} onChange={(event) => setTitle(event.target.value)} required placeholder="Song or video title" />
+              <input value={title} onChange={(event) => {
+                editedMetadata.current.title = true;
+                setTitle(event.target.value);
+              }} required placeholder="Song or video title" />
             </label>
             <label>
               Artist
-              <input value={artist} onChange={(event) => setArtist(event.target.value)} placeholder="Who made it?" />
+              <input value={artist} onChange={(event) => {
+                editedMetadata.current.artist = true;
+                setArtist(event.target.value);
+              }} placeholder="Who made it?" />
             </label>
           </div>
           <div className="form-row">
             <label>
               Album or collection
-              <input value={album} onChange={(event) => setAlbum(event.target.value)} placeholder="Optional" />
+              <input value={album} onChange={(event) => {
+                editedMetadata.current.album = true;
+                setAlbum(event.target.value);
+              }} placeholder="Optional" />
             </label>
             <label>
               This item is
@@ -1818,7 +1884,11 @@ function TrackDialog({
                   value={sunoUrl}
                   onChange={(event) => {
                     setSunoUrl(event.target.value);
-                    if (event.target.value.trim()) setAudioFile(null);
+                    if (event.target.value.trim()) {
+                      metadataRequestId.current += 1;
+                      setAudioFile(null);
+                      setMetadataMessage("");
+                    }
                     setValidationError("");
                   }}
                   placeholder="https://suno.com/song/..."
@@ -1833,6 +1903,7 @@ function TrackDialog({
                 <input type="file" accept=".mp3,audio/mpeg" onChange={handleAudio} />
                 <span className="upload-browse">Browse</span>
               </label>
+              {metadataMessage && <small className="field-hint" role="status">{metadataMessage}</small>}
             </>
           )}
           {mediaType !== "audio" && (
