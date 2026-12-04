@@ -47,7 +47,7 @@ import {
 import { getSunoEmbedUrl, normalizeSunoSongUrl } from "./lib/suno";
 
 type Theme = "system" | "light" | "dark";
-type LibraryFilter = "all" | "songs" | "videos";
+type LibraryFilter = "all" | "songs" | "videos" | "roles";
 
 const TRACKS_CACHE_KEY = "shaystreams-tracks-v1";
 const PLAYER_CACHE_KEY = "shaystreams-player-v1";
@@ -121,7 +121,7 @@ function App() {
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
   const [showLyrics, setShowLyrics] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
-  const [showAccountRoles, setShowAccountRoles] = useState(false);
+  const [showProfileSetup, setShowProfileSetup] = useState(false);
   const [accountRoles, setAccountRoles] = useState<AccountRoleRecord[]>([]);
   const [isLoadingAccountRoles, setIsLoadingAccountRoles] = useState(false);
   const [updatingAccountEmail, setUpdatingAccountEmail] = useState("");
@@ -179,6 +179,7 @@ function App() {
   useEffect(() => {
     if (!session) {
       setAccountRole("Others");
+      setShowProfileSetup(false);
       return;
     }
 
@@ -186,6 +187,20 @@ function App() {
     setAccountRole("Others");
     const client = supabase;
     if (!client) return;
+
+    client
+      .from("profiles")
+      .select("first_name,last_name")
+      .eq("user_id", session.user.id)
+      .maybeSingle()
+      .then(({ data, error: profileError }) => {
+        if (!active) return;
+        if (profileError) {
+          setError(`Couldn't load your profile: ${profileError.message}`);
+          return;
+        }
+        setShowProfileSetup(!data);
+      });
 
     client
       .from("user_roles")
@@ -211,6 +226,10 @@ function App() {
       active = false;
     };
   }, [session]);
+
+  useEffect(() => {
+    if (filter === "roles" && !isManager) setFilter("all");
+  }, [filter, isManager]);
 
   useEffect(() => {
     void loadTracks();
@@ -493,11 +512,25 @@ function App() {
     setNotice("You're signed in.");
   };
 
-  const signUp = async (email: string, password: string) => {
+  const signUp = async (
+    email: string,
+    password: string,
+    firstName: string,
+    lastName: string,
+  ) => {
     if (!supabase) throw new Error("Connect Supabase before creating an account.");
+    if (!firstName.trim() || !lastName.trim()) {
+      throw new Error("Enter both your first and last name.");
+    }
     const { data, error: signUpError } = await supabase.auth.signUp({
       email,
       password,
+      options: {
+        data: {
+          first_name: firstName.trim(),
+          last_name: lastName.trim(),
+        },
+      },
     });
     if (signUpError) throw signUpError;
     setShowAuth(false);
@@ -506,6 +539,21 @@ function App() {
         ? "Your account is ready. You're signed in as Others."
         : "Check your email to confirm your new account. It will have the Others role.",
     );
+  };
+
+  const saveProfile = async (firstName: string, lastName: string) => {
+    if (!supabase || !session) throw new Error("Sign in before saving your profile.");
+    if (!firstName.trim() || !lastName.trim()) {
+      throw new Error("Enter both your first and last name.");
+    }
+    const { error: saveError } = await supabase.from("profiles").upsert({
+      user_id: session.user.id,
+      first_name: firstName.trim(),
+      last_name: lastName.trim(),
+    });
+    if (saveError) throw saveError;
+    setShowProfileSetup(false);
+    setNotice("Your profile is complete.");
   };
 
   const signOut = async () => {
@@ -543,7 +591,7 @@ function App() {
       );
       if (email.toLowerCase() === session?.user.email?.toLowerCase()) {
         setAccountRole(role);
-        if (role !== "Admin") setShowAccountRoles(false);
+        if (role !== "Admin") setFilter("all");
       }
       setNotice(`${email} is now ${role}.`);
     }
@@ -640,6 +688,18 @@ function App() {
               <Play size={18} />
               <span>Videos</span>
             </button>
+            {isManager && (
+              <button
+                className={filter === "roles" ? "nav-item active" : "nav-item"}
+                onClick={() => {
+                  setFilter("roles");
+                  void loadAccountRoles();
+                }}
+              >
+                <Users size={18} />
+                <span>Roles</span>
+              </button>
+            )}
           </nav>
 
           <div className="sidebar-note">
@@ -676,6 +736,19 @@ function App() {
         </aside>
 
         <section className="content-area">
+          {filter === "roles" && isManager ? (
+            <AccountRolesPage
+              accounts={accountRoles}
+              isLoading={isLoadingAccountRoles}
+              updatingEmail={updatingAccountEmail}
+              errorMessage={error}
+              noticeMessage={notice}
+              onClearMessage={() => { setError(""); setNotice(""); }}
+              onReload={() => void loadAccountRoles()}
+              onSetRole={(email, role) => void setUserRole(email, role)}
+            />
+          ) : (
+          <>
           <div className="greeting-row">
             <div>
               <div className="eyebrow"><span className="eyebrow-line" /> A PLACE FOR YOUR FAVORITES</div>
@@ -708,22 +781,10 @@ function App() {
                 </span>
               )}
               {isManager && (
-                <>
-                  <button
-                    className="secondary-button account-roles-button"
-                    onClick={() => {
-                      setShowAccountRoles(true);
-                      void loadAccountRoles();
-                    }}
-                  >
-                    <Users size={15} />
-                    Accounts
-                  </button>
-                  <button className="add-button" onClick={() => setEditingTrack("new")}>
-                    <Plus size={16} />
-                    Add music
-                  </button>
-                </>
+                <button className="add-button" onClick={() => setEditingTrack("new")}>
+                  <Plus size={16} />
+                  Add music
+                </button>
               )}
             </div>
           </div>
@@ -899,6 +960,8 @@ function App() {
             <span>Made for listening together.</span>
             <span className="footer-heart">with care <Heart size={12} fill="currentColor" /></span>
           </footer>
+          </>
+          )}
         </section>
       </div>
 
@@ -1043,27 +1106,20 @@ function App() {
           onSave={saveTrack}
         />
       )}
-      {showAccountRoles && isManager && (
-        <AccountRolesDialog
-          accounts={accountRoles}
-          isLoading={isLoadingAccountRoles}
-          updatingEmail={updatingAccountEmail}
-          errorMessage={error}
-          onClose={() => setShowAccountRoles(false)}
-          onReload={() => void loadAccountRoles()}
-          onSetRole={(email, role) => void setUserRole(email, role)}
-        />
+      {showProfileSetup && session && (
+        <ProfileSetupDialog onSave={saveProfile} />
       )}
     </main>
   );
 }
 
-function AccountRolesDialog({
+function AccountRolesPage({
   accounts,
   isLoading,
   updatingEmail,
   errorMessage,
-  onClose,
+  noticeMessage,
+  onClearMessage,
   onReload,
   onSetRole,
 }: {
@@ -1071,92 +1127,82 @@ function AccountRolesDialog({
   isLoading: boolean;
   updatingEmail: string;
   errorMessage: string;
-  onClose: () => void;
+  noticeMessage: string;
+  onClearMessage: () => void;
   onReload: () => void;
   onSetRole: (email: string, role: AccountRole) => void;
 }) {
   return (
-    <div
-      className="modal-backdrop"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !updatingEmail) onClose();
-      }}
-    >
-      <section
-        className="dialog-card account-roles-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="account-roles-title"
-      >
-        <div className="track-dialog-head">
-          <div>
-            <span className="dialog-kicker">ACCESS AND PERMISSIONS</span>
-            <h2 id="account-roles-title">Account roles</h2>
-            <p className="dialog-subtitle">
-              New accounts default to Others. Promote trusted accounts to Family or Admin.
-            </p>
-          </div>
+    <div className="roles-page">
+      <div className="roles-page-heading">
+        <div>
+          <div className="eyebrow"><span className="eyebrow-line" /> ADMIN SETTINGS</div>
+          <h1>Account roles</h1>
+          <p>New accounts start as Others. Promote accounts to Family or Admin as needed.</p>
+        </div>
+        <button
+          className="secondary-button roles-refresh"
+          type="button"
+          onClick={onReload}
+          disabled={isLoading || Boolean(updatingEmail)}
+        >
+          {isLoading ? <LoaderCircle size={15} className="spin" /> : <Users size={15} />}
+          Refresh accounts
+        </button>
+      </div>
+      {(errorMessage || noticeMessage) && (
+        <div
+          className={errorMessage ? "message-banner error-banner" : "message-banner success-banner"}
+          role={errorMessage ? "alert" : "status"}
+        >
+          <span>{errorMessage || noticeMessage}</span>
           <button
             className="icon-button"
-            aria-label="Close"
-            onClick={onClose}
-            disabled={Boolean(updatingEmail)}
+            aria-label="Dismiss message"
+            onClick={onClearMessage}
           >
-            <X size={19} />
+            <X size={16} />
           </button>
         </div>
-        {errorMessage && <div className="form-error" role="alert">{errorMessage}</div>}
-        <div className="account-role-list">
-          {isLoading ? (
-            <div className="loading-card" aria-live="polite">
-              <LoaderCircle size={20} className="spin" />
-              <span>Loading accounts</span>
-            </div>
-          ) : accounts.length ? (
-            accounts.map((account) => (
-              <label className="account-role-row" key={account.email}>
+      )}
+      <div className="account-role-list">
+        {isLoading ? (
+          <div className="loading-card" aria-live="polite">
+            <LoaderCircle size={20} className="spin" />
+            <span>Loading accounts</span>
+          </div>
+        ) : accounts.length ? (
+          accounts.map((account) => (
+            <label className="account-role-row" key={account.email}>
+              <span className="account-role-identity">
+                <strong>
+                  {account.first_name && account.last_name
+                    ? `${account.first_name} ${account.last_name}`
+                    : "Name not provided"}
+                </strong>
                 <span>{account.email}</span>
-                <select
-                  aria-label={`Role for ${account.email}`}
-                  value={account.role}
-                  disabled={Boolean(updatingEmail)}
-                  onChange={(event) => {
-                    const role = accountRoleFrom(event.target.value);
-                    if (role) onSetRole(account.email, role);
-                  }}
-                >
-                  {ACCOUNT_ROLES.map((role) => (
-                    <option key={role} value={role}>
-                      {role}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))
-          ) : (
-            <p className="account-role-empty">No accounts found yet.</p>
-          )}
-        </div>
-        <div className="dialog-form-actions">
-          <button
-            className="secondary-button"
-            type="button"
-            onClick={onReload}
-            disabled={isLoading || Boolean(updatingEmail)}
-          >
-            Refresh accounts
-          </button>
-          <button
-            className="primary-button"
-            type="button"
-            onClick={onClose}
-            disabled={Boolean(updatingEmail)}
-          >
-            Done
-          </button>
-        </div>
-      </section>
+              </span>
+              <select
+                aria-label={`Role for ${account.email}`}
+                value={account.role}
+                disabled={Boolean(updatingEmail)}
+                onChange={(event) => {
+                  const role = accountRoleFrom(event.target.value);
+                  if (role) onSetRole(account.email, role);
+                }}
+              >
+                {ACCOUNT_ROLES.map((role) => (
+                  <option key={role} value={role}>
+                    {role}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))
+        ) : (
+          <p className="account-role-empty">No accounts found yet.</p>
+        )}
+      </div>
     </div>
   );
 }
@@ -1170,12 +1216,19 @@ function AuthDialog({
 }: {
   onClose: () => void;
   onSignIn: (email: string, password: string) => Promise<void>;
-  onSignUp: (email: string, password: string) => Promise<void>;
+  onSignUp: (
+    email: string,
+    password: string,
+    firstName: string,
+    lastName: string,
+  ) => Promise<void>;
   error: string;
   onClearError: () => void;
 }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [mode, setMode] = useState<"sign-in" | "sign-up">("sign-in");
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState("");
@@ -1189,7 +1242,7 @@ function AuthDialog({
       if (mode === "sign-in") {
         await onSignIn(email.trim(), password);
       } else {
-        await onSignUp(email.trim(), password);
+        await onSignUp(email.trim(), password, firstName.trim(), lastName.trim());
       }
     } catch (signInError) {
       setLocalError(
@@ -1218,6 +1271,32 @@ function AuthDialog({
         </p>
         {(localError || error) && <div className="form-error" role="alert">{localError || error}</div>}
         <form onSubmit={(event) => void submit(event)} className="dialog-form">
+          {mode === "sign-up" && (
+            <div className="form-row auth-name-row">
+              <label>
+                First name
+                <input
+                  type="text"
+                  autoComplete="given-name"
+                  required
+                  value={firstName}
+                  onChange={(event) => setFirstName(event.target.value)}
+                  placeholder="First name"
+                />
+              </label>
+              <label>
+                Last name
+                <input
+                  type="text"
+                  autoComplete="family-name"
+                  required
+                  value={lastName}
+                  onChange={(event) => setLastName(event.target.value)}
+                  placeholder="Last name"
+                />
+              </label>
+            </div>
+          )}
           <label>
             Email
             <input
@@ -1234,7 +1313,7 @@ function AuthDialog({
             <input
               type="password"
               required
-              autoComplete="current-password"
+              autoComplete={mode === "sign-up" ? "new-password" : "current-password"}
               minLength={mode === "sign-up" ? 8 : undefined}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
@@ -1262,6 +1341,79 @@ function AuthDialog({
             {mode === "sign-in" ? "Create an account" : "Sign in"}
           </button>
         </p>
+      </section>
+    </div>
+  );
+}
+
+function ProfileSetupDialog({
+  onSave,
+}: {
+  onSave: (firstName: string, lastName: string) => Promise<void>;
+}) {
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError("");
+    setIsSaving(true);
+    try {
+      await onSave(firstName.trim(), lastName.trim());
+    } catch (saveError) {
+      setError(`Couldn't save your name: ${messageFrom(saveError)}`);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section
+        className="dialog-card auth-dialog profile-setup-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="profile-setup-title"
+      >
+        <div className="dialog-icon"><Users size={20} /></div>
+        <span className="dialog-kicker">ACCOUNT DETAILS</span>
+        <h2 id="profile-setup-title">Add your name.</h2>
+        <p className="dialog-subtitle">
+          First and last name are required to use your account.
+        </p>
+        {error && <div className="form-error" role="alert">{error}</div>}
+        <form onSubmit={(event) => void submit(event)} className="dialog-form">
+          <div className="form-row auth-name-row">
+            <label>
+              First name
+              <input
+                type="text"
+                autoComplete="given-name"
+                required
+                value={firstName}
+                onChange={(event) => setFirstName(event.target.value)}
+                placeholder="First name"
+              />
+            </label>
+            <label>
+              Last name
+              <input
+                type="text"
+                autoComplete="family-name"
+                required
+                value={lastName}
+                onChange={(event) => setLastName(event.target.value)}
+                placeholder="Last name"
+              />
+            </label>
+          </div>
+          <button className="primary-button submit-button" type="submit" disabled={isSaving}>
+            {isSaving ? <LoaderCircle size={16} className="spin" /> : <Check size={16} />}
+            {isSaving ? "Saving..." : "Save name"}
+          </button>
+        </form>
       </section>
     </div>
   );

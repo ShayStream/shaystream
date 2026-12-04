@@ -39,6 +39,8 @@ export type TrackDraft = Omit<Track, "id" | "created_at" | "updated_at"> & {
 
 export type AccountRoleRecord = {
   email: string;
+  first_name: string | null;
+  last_name: string | null;
   role: AccountRole;
 };
 

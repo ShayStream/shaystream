@@ -50,6 +50,37 @@ alter table public.user_roles enable row level security;
 
 grant select on public.user_roles to authenticated;
 
+create table if not exists public.profiles (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  first_name text not null check (length(btrim(first_name)) > 0),
+  last_name text not null check (length(btrim(last_name)) > 0),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.profiles enable row level security;
+
+grant select, insert, update on public.profiles to authenticated;
+
+drop policy if exists "Users can read their own profile" on public.profiles;
+create policy "Users can read their own profile"
+  on public.profiles for select
+  to authenticated
+  using (user_id = auth.uid());
+
+drop policy if exists "Users can create their own profile" on public.profiles;
+create policy "Users can create their own profile"
+  on public.profiles for insert
+  to authenticated
+  with check (user_id = auth.uid());
+
+drop policy if exists "Users can update their own profile" on public.profiles;
+create policy "Users can update their own profile"
+  on public.profiles for update
+  to authenticated
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());
+
 create or replace function public.current_account_role()
 returns text
 language sql
@@ -76,7 +107,18 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  first_name text := nullif(btrim(new.raw_user_meta_data ->> 'first_name'), '');
+  last_name text := nullif(btrim(new.raw_user_meta_data ->> 'last_name'), '');
 begin
+  if first_name is null or last_name is null then
+    raise exception 'First and last name are required to create an account.';
+  end if;
+
+  insert into public.profiles (user_id, first_name, last_name)
+  values (new.id, first_name, last_name)
+  on conflict (user_id) do nothing;
+
   insert into public.user_roles (user_id, role)
   values (new.id, 'Others')
   on conflict (user_id) do nothing;
@@ -91,13 +133,24 @@ create trigger seed_default_account_role
   after insert on auth.users
   for each row execute function public.seed_default_account_role();
 
+insert into public.profiles (user_id, first_name, last_name)
+select
+  auth_users.id,
+  btrim(auth_users.raw_user_meta_data ->> 'first_name'),
+  btrim(auth_users.raw_user_meta_data ->> 'last_name')
+from auth.users as auth_users
+where nullif(btrim(auth_users.raw_user_meta_data ->> 'first_name'), '') is not null
+  and nullif(btrim(auth_users.raw_user_meta_data ->> 'last_name'), '') is not null
+on conflict (user_id) do nothing;
+
 insert into public.user_roles (user_id, role)
 select auth_users.id, 'Others'
 from auth.users as auth_users
 on conflict (user_id) do nothing;
 
+drop function if exists public.admin_list_account_roles();
 create or replace function public.admin_list_account_roles()
-returns table (email text, role text)
+returns table (email text, first_name text, last_name text, role text)
 language plpgsql
 security definer
 set search_path = ''
@@ -108,9 +161,10 @@ begin
   end if;
 
   return query
-    select auth_users.email::text, user_roles.role
+    select auth_users.email::text, profiles.first_name, profiles.last_name, user_roles.role
     from auth.users as auth_users
     join public.user_roles on user_roles.user_id = auth_users.id
+    left join public.profiles on profiles.user_id = auth_users.id
     order by auth_users.email;
 end;
 $$;
