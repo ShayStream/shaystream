@@ -111,13 +111,11 @@ declare
   first_name text := nullif(btrim(new.raw_user_meta_data ->> 'first_name'), '');
   last_name text := nullif(btrim(new.raw_user_meta_data ->> 'last_name'), '');
 begin
-  if first_name is null or last_name is null then
-    raise exception 'First and last name are required to create an account.';
+  if first_name is not null and last_name is not null then
+    insert into public.profiles (user_id, first_name, last_name)
+    values (new.id, first_name, last_name)
+    on conflict (user_id) do nothing;
   end if;
-
-  insert into public.profiles (user_id, first_name, last_name)
-  values (new.id, first_name, last_name)
-  on conflict (user_id) do nothing;
 
   insert into public.user_roles (user_id, role)
   values (new.id, 'Others')
