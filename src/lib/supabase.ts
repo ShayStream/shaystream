@@ -23,7 +23,6 @@ export type Track = {
   media_type: "audio" | "video" | "both";
   audio_path: string | null;
   suno_url: string | null;
-  spotify_url: string | null;
   kinescope_id: string | null;
   audience_roles: TrackAudienceRole[];
   lyrics: string | null;

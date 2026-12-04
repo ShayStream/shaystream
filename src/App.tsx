@@ -45,7 +45,6 @@ import {
   getMediaUrl,
 } from "./lib/supabase";
 import { getSunoEmbedUrl, normalizeSunoSongUrl } from "./lib/suno";
-import { getSpotifyEmbedUrl, normalizeSpotifyTrackUrl } from "./lib/spotify";
 
 type Theme = "system" | "light" | "dark";
 type LibraryFilter = "all" | "songs" | "videos" | "roles";
@@ -68,7 +67,6 @@ const readTrackCache = (): Track[] => {
     return Array.isArray(parsed)
       ? (parsed as Track[]).map((track) => ({
           ...track,
-          spotify_url: track.spotify_url ?? null,
           audience_roles: Array.isArray(track.audience_roles)
             ? track.audience_roles
             : ["Family", "Others"],
@@ -153,8 +151,6 @@ function App() {
     : null;
   const currentSunoUrl = currentTrack?.suno_url ?? null;
   const currentSunoEmbedUrl = getSunoEmbedUrl(currentSunoUrl);
-  const currentSpotifyUrl = currentTrack?.spotify_url ?? null;
-  const currentSpotifyEmbedUrl = getSpotifyEmbedUrl(currentSpotifyUrl);
   const currentCoverUrl = getMediaUrl(currentTrack?.cover_path ?? null);
   const isManager = accountRole === "Admin";
   const playerIsPlaying = currentAudioUrl ? isPlaying : isPlayingLocalOnly;
@@ -173,7 +169,7 @@ function App() {
     const { data, error: loadError } = await supabase
       .from("tracks")
       .select(
-        "id,title,artist,album,media_type,audio_path,suno_url,spotify_url,kinescope_id,audience_roles,lyrics,cover_path,created_at,updated_at",
+        "id,title,artist,album,media_type,audio_path,suno_url,kinescope_id,audience_roles,lyrics,cover_path,created_at,updated_at",
       )
       .order("updated_at", { ascending: false });
 
@@ -376,8 +372,7 @@ function App() {
           accountRole !== "Others" || track.audience_roles.includes(accountRole);
       const matchesFilter =
         filter === "all" ||
-        (filter === "songs" &&
-          Boolean(track.audio_path || track.suno_url || track.spotify_url)) ||
+        (filter === "songs" && Boolean(track.audio_path || track.suno_url)) ||
         (filter === "videos" && Boolean(track.kinescope_id));
       const matchesSearch =
         !query ||
@@ -453,17 +448,8 @@ function App() {
       const sunoUrl = draft.suno_url?.trim()
         ? normalizeSunoSongUrl(draft.suno_url)
         : null;
-      const spotifyUrl = draft.spotify_url?.trim()
-        ? normalizeSpotifyTrackUrl(draft.spotify_url)
-        : null;
       if (draft.suno_url?.trim() && !sunoUrl) {
         throw new Error("Enter a valid public Suno song link.");
-      }
-      if (draft.spotify_url?.trim() && !spotifyUrl) {
-        throw new Error("Enter a valid public Spotify track link.");
-      }
-      if (sunoUrl && spotifyUrl) {
-        throw new Error("Use one streaming link per song.");
       }
 
       const uploadFile = async (file: File, folder: string) => {
@@ -477,7 +463,7 @@ function App() {
       };
 
       const audioPath =
-        draft.media_type === "video" || sunoUrl || spotifyUrl
+        draft.media_type === "video" || sunoUrl
           ? null
           : draft.audioFile
             ? await uploadFile(draft.audioFile, "audio")
@@ -494,7 +480,6 @@ function App() {
         media_type: draft.media_type,
         audio_path: audioPath,
         suno_url: draft.media_type === "video" ? null : sunoUrl,
-        spotify_url: draft.media_type === "video" ? null : spotifyUrl,
         kinescope_id:
           draft.media_type === "audio" ? null : draft.kinescope_id?.trim() || null,
         audience_roles: draft.audience_roles,
@@ -958,7 +943,7 @@ function App() {
                 {search
                   ? "Try another title or artist."
                   : isManager
-                    ? "Add an MP3, Suno or Spotify song, a Kinescope video, or both. Your family will find it here."
+                    ? "Add an MP3, a Suno song, a Kinescope video, or both. Your family will find it here."
                     : "When music is added to the family library, it will show up here."}
               </p>
               {isManager && !search && (
@@ -983,7 +968,6 @@ function App() {
                         )}
                         {track.kinescope_id && <span className="video-tag"><Play size={11} fill="currentColor" /> VIDEO</span>}
                         {track.suno_url && <span className="suno-tag">SUNO</span>}
-                        {track.spotify_url && <span className="spotify-tag">SPOTIFY</span>}
                         <span className="cover-play"><Play size={18} fill="currentColor" /></span>
                       </div>
                     </button>
@@ -1064,34 +1048,6 @@ function App() {
             </section>
           )}
 
-          {currentSpotifyEmbedUrl && currentSpotifyUrl && (
-            <section className="video-section spotify-section">
-              <div className="video-heading">
-                <div>
-                  <span className="eyebrow"><span className="eyebrow-line" /> SPOTIFY PLAYER</span>
-                  <h2>{currentTrack?.title}</h2>
-                  <p>{currentTrack?.artist}</p>
-                </div>
-                <a
-                  className="suno-open-link"
-                  href={currentSpotifyUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Open in Spotify
-                </a>
-              </div>
-              <div className="video-frame spotify-frame">
-                <iframe
-                  src={currentSpotifyEmbedUrl}
-                  title={`${currentTrack?.title ?? "Song"} on Spotify`}
-                  allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-                  loading="lazy"
-                />
-              </div>
-            </section>
-          )}
-
           {currentTrack?.kinescope_id && (
             <section className="video-section">
               <div className="video-heading">
@@ -1154,14 +1110,8 @@ function App() {
               className="play-button"
               aria-label={isPlaying ? "Pause" : "Play"}
               onClick={() => void togglePlayback()}
-              disabled={Boolean(currentSunoEmbedUrl || currentSpotifyEmbedUrl) || (!currentTrack && !tracks.length)}
-              title={
-                currentSunoEmbedUrl
-                  ? "Use the Suno player above"
-                  : currentSpotifyEmbedUrl
-                    ? "Use the Spotify player above"
-                    : undefined
-              }
+              disabled={Boolean(currentSunoEmbedUrl) || (!currentTrack && !tracks.length)}
+              title={currentSunoEmbedUrl ? "Use the Suno player above" : undefined}
             >
               {playerIsPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
             </button>
@@ -1714,7 +1664,6 @@ function TrackDialog({
   const [lyrics, setLyrics] = useState(track?.lyrics ?? "");
   const [kinescopeId, setKinescopeId] = useState(track?.kinescope_id ?? "");
   const [sunoUrl, setSunoUrl] = useState(track?.suno_url ?? "");
-  const [spotifyUrl, setSpotifyUrl] = useState(track?.spotify_url ?? "");
   const [audienceRoles, setAudienceRoles] = useState<TrackAudienceRole[]>(
     track?.audience_roles ?? ["Family"],
   );
@@ -1733,10 +1682,7 @@ function TrackDialog({
       return;
     }
     setValidationError("");
-    if (file) {
-      setSunoUrl("");
-      setSpotifyUrl("");
-    }
+    if (file) setSunoUrl("");
     setAudioFile(file);
   };
 
@@ -1768,25 +1714,13 @@ function TrackDialog({
       setValidationError("Paste a public Suno song link, such as https://suno.com/song/...");
       return;
     }
-    const normalizedSpotifyUrl = spotifyUrl.trim()
-      ? normalizeSpotifyTrackUrl(spotifyUrl)
-      : null;
-    if (spotifyUrl.trim() && !normalizedSpotifyUrl) {
-      setValidationError("Paste a Spotify track link, such as https://open.spotify.com/track/...");
-      return;
-    }
-    if (normalizedSunoUrl && normalizedSpotifyUrl) {
-      setValidationError("Use one streaming link per song.");
-      return;
-    }
     if (
       mediaType !== "video" &&
       !audioFile &&
       !normalizedSunoUrl &&
-      !normalizedSpotifyUrl &&
-      !(track?.audio_path && !track.suno_url && !track.spotify_url)
+      !(track?.audio_path && !track.suno_url)
     ) {
-      setValidationError("Choose an MP3 file or add a public Suno or Spotify song link.");
+      setValidationError("Choose an MP3 file or add a public Suno song link.");
       return;
     }
     if (mediaType !== "audio" && !kinescopeId.trim()) {
@@ -1802,7 +1736,6 @@ function TrackDialog({
       media_type: mediaType,
       audio_path: track?.audio_path ?? null,
       suno_url: normalizedSunoUrl,
-      spotify_url: normalizedSpotifyUrl,
       kinescope_id: kinescopeId,
       audience_roles: audienceRoles,
       lyrics,
@@ -1847,7 +1780,7 @@ function TrackDialog({
             <label>
               This item is
               <select value={mediaType} onChange={(event) => setMediaType(event.target.value as Track["media_type"])}>
-                <option value="audio">An MP3, Suno, or Spotify song</option>
+                <option value="audio">An MP3 or Suno song</option>
                 <option value="video">A Kinescope video</option>
                 <option value="both">A song and a video</option>
               </select>
@@ -1885,37 +1818,17 @@ function TrackDialog({
                   value={sunoUrl}
                   onChange={(event) => {
                     setSunoUrl(event.target.value);
-                    if (event.target.value.trim()) {
-                      setSpotifyUrl("");
-                      setAudioFile(null);
-                    }
+                    if (event.target.value.trim()) setAudioFile(null);
                     setValidationError("");
                   }}
                   placeholder="https://suno.com/song/..."
                 />
                 <small className="field-hint">Paste the public link to your published Suno song.</small>
               </label>
-              <label>
-                Spotify track link
-                <input
-                  type="url"
-                  value={spotifyUrl}
-                  onChange={(event) => {
-                    setSpotifyUrl(event.target.value);
-                    if (event.target.value.trim()) {
-                      setSunoUrl("");
-                      setAudioFile(null);
-                    }
-                    setValidationError("");
-                  }}
-                  placeholder="https://open.spotify.com/track/..."
-                />
-                <small className="field-hint">Paste the public Spotify link to a track.</small>
-              </label>
               <label className="upload-field">
                 <span className="upload-copy">
                   <ArrowDownToLine size={17} />
-                  <span><strong>{audioFile?.name ?? (track?.audio_path ? "Replace the MP3 (optional)" : "Choose an MP3 file (optional)")}</strong><small>Use an MP3 file instead of a Suno or Spotify link, up to 100 MB</small></span>
+                  <span><strong>{audioFile?.name ?? (track?.audio_path ? "Replace the MP3 (optional)" : "Choose an MP3 file (optional)")}</strong><small>Use an MP3 file instead of a Suno link, up to 100 MB</small></span>
                 </span>
                 <input type="file" accept=".mp3,audio/mpeg" onChange={handleAudio} />
                 <span className="upload-browse">Browse</span>
