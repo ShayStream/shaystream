@@ -186,6 +186,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
   font-weight: 600;
   text-align: left;
 }
+.sidebar-role { display: flex; align-items: center; gap: 9px; min-height: 39px; padding: 0 10px; color: var(--muted); font-size: 10px; font-weight: 600; }
 .side-manage:hover { filter: brightness(.97); }
 .side-manage-quiet { color: var(--muted); background: transparent; }
 .side-manage-quiet:hover:not(:disabled) { color: var(--accent-strong); background: var(--surface-hover); }
@@ -215,6 +216,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .section-title h2 { margin: 0; font-family: "DM Serif Display", serif; font-size: 22px; font-weight: 400; letter-spacing: -.3px; }
 .collection-count { color: var(--muted); font-size: 10px; }
 .section-actions { display: flex; align-items: center; gap: 14px; }
+.account-roles-button { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; }
 .refresh-indicator { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 10px; }
 .add-button, .primary-button {
   min-height: 37px;
@@ -426,6 +428,18 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .track-dialog-head .dialog-subtitle { margin-bottom: 0; }
 .track-dialog-head h2 { font-size: 24px; }
 .track-form { gap: 12px; }
+.role-picker { display: grid; gap: 9px; margin: 0; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.role-picker legend { padding: 0 4px; color: var(--ink); font-size: 10px; font-weight: 600; }
+.role-options { display: flex; flex-wrap: wrap; gap: 9px; }
+.role-option { display: inline-flex !important; align-items: center; gap: 6px !important; min-height: 30px; padding: 0 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); cursor: pointer; }
+.role-option input { margin: 0; accent-color: var(--accent); }
+.role-picker .field-hint { margin: 0; }
+.account-roles-dialog { width: min(560px, 100%); }
+.account-role-list { display: grid; gap: 8px; max-height: min(52vh, 430px); overflow-y: auto; }
+.account-role-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 9px; color: var(--ink); background: var(--page); font-size: 10px; }
+.account-role-row span { overflow-wrap: anywhere; }
+.account-role-row select { width: 112px; flex: 0 0 auto; }
+.account-role-empty { margin: 0; padding: 16px; color: var(--muted); text-align: center; font-size: 11px; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .upload-field { position: relative; display: flex !important; flex-direction: row; align-items: center; justify-content: space-between; min-height: 55px; gap: 12px !important; padding: 9px 11px; border: 1px dashed #cbd8d0; border-radius: 10px; background: var(--page); cursor: pointer; }
 .upload-copy { display: flex; align-items: center; gap: 10px; color: var(--accent); }
@@ -516,7 +530,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
   .section-title { display: grid; gap: 1px; }
   .section-title h2 { font-size: 20px; }
   .section-actions { gap: 8px; }
-  .section-actions .add-button { min-height: 34px; padding: 0 10px; font-size: 9px; }
+  .section-actions .add-button, .section-actions .account-roles-button { min-height: 34px; padding: 0 8px; font-size: 9px; }
   .refresh-indicator { font-size: 0; }
   .refresh-indicator svg { width: 16px; height: 16px; }
   .track-actions { gap: 0; }

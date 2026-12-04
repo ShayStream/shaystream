@@ -21,6 +21,7 @@ import {
   SkipBack,
   SkipForward,
   Sun,
+  Users,
   X,
 } from "lucide-react";
 import {
@@ -32,7 +33,17 @@ import {
   useRef,
   useState,
 } from "react";
-import { supabase, type Track, type TrackDraft, getMediaUrl } from "./lib/supabase";
+import {
+  ACCOUNT_ROLES,
+  TRACK_AUDIENCE_ROLES,
+  supabase,
+  type AccountRole,
+  type AccountRoleRecord,
+  type Track,
+  type TrackAudienceRole,
+  type TrackDraft,
+  getMediaUrl,
+} from "./lib/supabase";
 import { getSunoEmbedUrl, normalizeSunoSongUrl } from "./lib/suno";
 
 type Theme = "system" | "light" | "dark";
@@ -47,7 +58,14 @@ const readTrackCache = (): Track[] => {
     const stored = localStorage.getItem(TRACKS_CACHE_KEY);
     if (!stored) return [];
     const parsed: unknown = JSON.parse(stored);
-    return Array.isArray(parsed) ? (parsed as Track[]) : [];
+    return Array.isArray(parsed)
+      ? (parsed as Track[]).map((track) => ({
+          ...track,
+          audience_roles: Array.isArray(track.audience_roles)
+            ? track.audience_roles
+            : ["Family", "Others"],
+        }))
+      : [];
   } catch {
     return [];
   }
@@ -77,6 +95,9 @@ const readPlayerCache = () => {
 const messageFrom = (error: unknown) =>
   error instanceof Error ? error.message : "Something went wrong. Please try again.";
 
+const accountRoleFrom = (value: string): AccountRole | null =>
+  ACCOUNT_ROLES.find((role) => role === value) ?? null;
+
 function App() {
   const cachedPlayer = useMemo(readPlayerCache, []);
   const [tracks, setTracks] = useState<Track[]>(readTrackCache);
@@ -90,6 +111,7 @@ function App() {
   const [session, setSession] = useState<Awaited<
     ReturnType<NonNullable<typeof supabase>["auth"]["getSession"]>
   >["data"]["session"]>(null);
+  const [accountRole, setAccountRole] = useState<AccountRole>("Others");
   const [filter, setFilter] = useState<LibraryFilter>("all");
   const [search, setSearch] = useState("");
   const [theme, setTheme] = useState<Theme>(() => {
@@ -99,6 +121,10 @@ function App() {
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
   const [showLyrics, setShowLyrics] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
+  const [showAccountRoles, setShowAccountRoles] = useState(false);
+  const [accountRoles, setAccountRoles] = useState<AccountRoleRecord[]>([]);
+  const [isLoadingAccountRoles, setIsLoadingAccountRoles] = useState(false);
+  const [updatingAccountEmail, setUpdatingAccountEmail] = useState("");
   const [editingTrack, setEditingTrack] = useState<Track | null | "new">(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isPlayingLocalOnly, setIsPlayingLocalOnly] = useState(false);
@@ -106,6 +132,7 @@ function App() {
   const [error, setError] = useState("");
   const audioRef = useRef<HTMLAudioElement>(null);
   const playOnSelect = useRef(false);
+  const tracksLoadRequest = useRef(0);
 
   const currentTrack = tracks.find((track) => track.id === currentTrackId) ?? null;
   const currentAudioUrl = currentTrack?.audio_path
@@ -114,7 +141,7 @@ function App() {
   const currentSunoUrl = currentTrack?.suno_url ?? null;
   const currentSunoEmbedUrl = getSunoEmbedUrl(currentSunoUrl);
   const currentCoverUrl = getMediaUrl(currentTrack?.cover_path ?? null);
-  const isManager = Boolean(session?.user);
+  const isManager = accountRole === "Admin";
   const playerIsPlaying = currentAudioUrl ? isPlaying : isPlayingLocalOnly;
 
   const loadTracks = useCallback(async (background = false) => {
@@ -123,6 +150,7 @@ function App() {
       return;
     }
 
+    const requestId = ++tracksLoadRequest.current;
     if (background) setIsRefreshing(true);
     else setIsLoading(true);
     setError("");
@@ -130,9 +158,11 @@ function App() {
     const { data, error: loadError } = await supabase
       .from("tracks")
       .select(
-        "id,title,artist,album,media_type,audio_path,suno_url,kinescope_id,lyrics,cover_path,created_at,updated_at",
+        "id,title,artist,album,media_type,audio_path,suno_url,kinescope_id,audience_roles,lyrics,cover_path,created_at,updated_at",
       )
       .order("updated_at", { ascending: false });
+
+    if (requestId !== tracksLoadRequest.current) return;
 
     if (loadError) {
       setError(`Couldn't load your library: ${loadError.message}`);
@@ -147,8 +177,55 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (!session) {
+      setAccountRole("Others");
+      return;
+    }
+
+    let active = true;
+    setAccountRole("Others");
+    const client = supabase;
+    if (!client) return;
+
+    client
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", session.user.id)
+      .maybeSingle()
+      .then(({ data, error: roleError }) => {
+        if (!active) return;
+        if (roleError) {
+          setError(`Couldn't load your account role: ${roleError.message}`);
+          return;
+        }
+        if (
+          data?.role === "Admin" ||
+          data?.role === "Family" ||
+          data?.role === "Others"
+        ) {
+          setAccountRole(data.role);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [session]);
+
+  useEffect(() => {
     void loadTracks();
-  }, [loadTracks]);
+  }, [loadTracks, session]);
+
+  useEffect(() => {
+    if (!currentTrackId || accountRole !== "Others") return;
+    const selectedTrack = tracks.find((track) => track.id === currentTrackId);
+    if (selectedTrack && !selectedTrack.audience_roles.includes(accountRole)) {
+      setCurrentTrackId("");
+      setCurrentTime(0);
+      setIsPlaying(false);
+      setIsPlayingLocalOnly(false);
+    }
+  }, [accountRole, currentTrackId, tracks]);
 
   useEffect(() => {
     if (!supabase) return;
@@ -240,6 +317,8 @@ function App() {
   const visibleTracks = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
     return tracks.filter((track) => {
+        const isVisibleToRole =
+          accountRole !== "Others" || track.audience_roles.includes(accountRole);
       const matchesFilter =
         filter === "all" ||
         (filter === "songs" && Boolean(track.audio_path || track.suno_url)) ||
@@ -249,9 +328,9 @@ function App() {
         [track.title, track.artist, track.album].some((value) =>
           value.toLocaleLowerCase().includes(query),
         );
-      return matchesFilter && matchesSearch;
+      return isVisibleToRole && matchesFilter && matchesSearch;
     });
-  }, [filter, search, tracks]);
+  }, [accountRole, filter, search, tracks]);
 
   const selectTrack = (track: Track, shouldPlay = true) => {
     setError("");
@@ -306,8 +385,8 @@ function App() {
 
   const saveTrack = async (draft: TrackDraft) => {
     const client = supabase;
-    if (!client || !session) {
-      setError("Sign in with a Supabase-created account to manage the library.");
+    if (!client || !session || !isManager) {
+      setError("Sign in with an Admin account to manage the library.");
       return;
     }
     setIsSaving(true);
@@ -352,6 +431,7 @@ function App() {
         suno_url: draft.media_type === "video" ? null : sunoUrl,
         kinescope_id:
           draft.media_type === "audio" ? null : draft.kinescope_id?.trim() || null,
+        audience_roles: draft.audience_roles,
         lyrics: draft.lyrics?.trim() || null,
         cover_path: coverPath,
         updated_at: now,
@@ -371,7 +451,7 @@ function App() {
   };
 
   const deleteTrack = async (track: Track) => {
-    if (!supabase || !session) return;
+    if (!supabase || !session || !isManager) return;
     if (!window.confirm(`Remove “${track.title}” from your library?`)) return;
     setError("");
     try {
@@ -410,13 +490,64 @@ function App() {
     });
     if (signInError) throw signInError;
     setShowAuth(false);
-    setNotice("You're signed in. You can now manage the library.");
+    setNotice("You're signed in.");
+  };
+
+  const signUp = async (email: string, password: string) => {
+    if (!supabase) throw new Error("Connect Supabase before creating an account.");
+    const { data, error: signUpError } = await supabase.auth.signUp({
+      email,
+      password,
+    });
+    if (signUpError) throw signUpError;
+    setShowAuth(false);
+    setNotice(
+      data.session
+        ? "Your account is ready. You're signed in as Others."
+        : "Check your email to confirm your new account. It will have the Others role.",
+    );
   };
 
   const signOut = async () => {
     if (!supabase) return;
     const { error: signOutError } = await supabase.auth.signOut();
     if (signOutError) setError(`Couldn't sign out: ${signOutError.message}`);
+  };
+
+  const loadAccountRoles = async () => {
+    if (!supabase || !isManager) return;
+    setIsLoadingAccountRoles(true);
+    setError("");
+    const { data, error: loadError } = await supabase.rpc("admin_list_account_roles");
+    if (loadError) {
+      setError(`Couldn't load account roles: ${loadError.message}`);
+    } else {
+      setAccountRoles((data ?? []) as AccountRoleRecord[]);
+    }
+    setIsLoadingAccountRoles(false);
+  };
+
+  const setUserRole = async (email: string, role: AccountRole) => {
+    if (!supabase || !isManager) return;
+    setUpdatingAccountEmail(email);
+    setError("");
+    const { error: updateError } = await supabase.rpc("admin_set_account_role", {
+      target_email: email,
+      target_role: role,
+    });
+    if (updateError) {
+      setError(`Couldn't update ${email}'s role: ${updateError.message}`);
+    } else {
+      setAccountRoles((accounts) =>
+        accounts.map((account) => (account.email === email ? { ...account, role } : account)),
+      );
+      if (email.toLowerCase() === session?.user.email?.toLowerCase()) {
+        setAccountRole(role);
+        if (role !== "Admin") setShowAccountRoles(false);
+      }
+      setNotice(`${email} is now ${role}.`);
+    }
+    setUpdatingAccountEmail("");
   };
 
   const progress = duration ? Math.min(100, (currentTime / duration) * 100) : 0;
@@ -464,9 +595,10 @@ function App() {
             </select>
             <ChevronDown size={14} className="select-chevron" />
           </label>
-          {isManager ? (
+          {session?.user ? (
             <button className="account-button signed-in" onClick={() => void signOut()}>
               <span className="avatar">{session?.user.email?.slice(0, 1).toUpperCase()}</span>
+              <span className="account-label">{accountRole}</span>
               <span className="account-label">Sign out</span>
               <LogOut size={15} />
             </button>
@@ -492,7 +624,7 @@ function App() {
             >
               <Disc3 size={18} />
               <span>Everything</span>
-              <span className="nav-count">{tracks.length}</span>
+              <span className="nav-count">{visibleTracks.length}</span>
             </button>
             <button
               className={filter === "songs" ? "nav-item active" : "nav-item"}
@@ -521,6 +653,11 @@ function App() {
                 <Plus size={17} />
                 <span>Add to library</span>
               </button>
+            ) : session ? (
+              <div className="sidebar-role">
+                <Users size={15} />
+                <span>{accountRole} account</span>
+              </div>
             ) : (
               <button
                 className="side-manage side-manage-quiet"
@@ -571,10 +708,22 @@ function App() {
                 </span>
               )}
               {isManager && (
-                <button className="add-button" onClick={() => setEditingTrack("new")}>
-                  <Plus size={16} />
-                  Add music
-                </button>
+                <>
+                  <button
+                    className="secondary-button account-roles-button"
+                    onClick={() => {
+                      setShowAccountRoles(true);
+                      void loadAccountRoles();
+                    }}
+                  >
+                    <Users size={15} />
+                    Accounts
+                  </button>
+                  <button className="add-button" onClick={() => setEditingTrack("new")}>
+                    <Plus size={16} />
+                    Add music
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -617,7 +766,7 @@ function App() {
                 {search
                   ? "Try another title or artist."
                   : isManager
-                    ? "Add an MP3, a Kinescope video, or both. Your family will find it here."
+                    ? "Add an MP3, a Suno song, a Kinescope video, or both. Your family will find it here."
                     : "When music is added to the family library, it will show up here."}
               </p>
               {isManager && !search && (
@@ -881,6 +1030,7 @@ function App() {
         <AuthDialog
           onClose={() => setShowAuth(false)}
           onSignIn={signIn}
+          onSignUp={signUp}
           error={error}
           onClearError={() => setError("")}
         />
@@ -893,23 +1043,140 @@ function App() {
           onSave={saveTrack}
         />
       )}
+      {showAccountRoles && isManager && (
+        <AccountRolesDialog
+          accounts={accountRoles}
+          isLoading={isLoadingAccountRoles}
+          updatingEmail={updatingAccountEmail}
+          errorMessage={error}
+          onClose={() => setShowAccountRoles(false)}
+          onReload={() => void loadAccountRoles()}
+          onSetRole={(email, role) => void setUserRole(email, role)}
+        />
+      )}
     </main>
+  );
+}
+
+function AccountRolesDialog({
+  accounts,
+  isLoading,
+  updatingEmail,
+  errorMessage,
+  onClose,
+  onReload,
+  onSetRole,
+}: {
+  accounts: AccountRoleRecord[];
+  isLoading: boolean;
+  updatingEmail: string;
+  errorMessage: string;
+  onClose: () => void;
+  onReload: () => void;
+  onSetRole: (email: string, role: AccountRole) => void;
+}) {
+  return (
+    <div
+      className="modal-backdrop"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !updatingEmail) onClose();
+      }}
+    >
+      <section
+        className="dialog-card account-roles-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="account-roles-title"
+      >
+        <div className="track-dialog-head">
+          <div>
+            <span className="dialog-kicker">ACCESS AND PERMISSIONS</span>
+            <h2 id="account-roles-title">Account roles</h2>
+            <p className="dialog-subtitle">
+              New accounts default to Others. Promote trusted accounts to Family or Admin.
+            </p>
+          </div>
+          <button
+            className="icon-button"
+            aria-label="Close"
+            onClick={onClose}
+            disabled={Boolean(updatingEmail)}
+          >
+            <X size={19} />
+          </button>
+        </div>
+        {errorMessage && <div className="form-error" role="alert">{errorMessage}</div>}
+        <div className="account-role-list">
+          {isLoading ? (
+            <div className="loading-card" aria-live="polite">
+              <LoaderCircle size={20} className="spin" />
+              <span>Loading accounts</span>
+            </div>
+          ) : accounts.length ? (
+            accounts.map((account) => (
+              <label className="account-role-row" key={account.email}>
+                <span>{account.email}</span>
+                <select
+                  aria-label={`Role for ${account.email}`}
+                  value={account.role}
+                  disabled={Boolean(updatingEmail)}
+                  onChange={(event) => {
+                    const role = accountRoleFrom(event.target.value);
+                    if (role) onSetRole(account.email, role);
+                  }}
+                >
+                  {ACCOUNT_ROLES.map((role) => (
+                    <option key={role} value={role}>
+                      {role}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))
+          ) : (
+            <p className="account-role-empty">No accounts found yet.</p>
+          )}
+        </div>
+        <div className="dialog-form-actions">
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={onReload}
+            disabled={isLoading || Boolean(updatingEmail)}
+          >
+            Refresh accounts
+          </button>
+          <button
+            className="primary-button"
+            type="button"
+            onClick={onClose}
+            disabled={Boolean(updatingEmail)}
+          >
+            Done
+          </button>
+        </div>
+      </section>
+    </div>
   );
 }
 
 function AuthDialog({
   onClose,
   onSignIn,
+  onSignUp,
   error,
   onClearError,
 }: {
   onClose: () => void;
   onSignIn: (email: string, password: string) => Promise<void>;
+  onSignUp: (email: string, password: string) => Promise<void>;
   error: string;
   onClearError: () => void;
 }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [mode, setMode] = useState<"sign-in" | "sign-up">("sign-in");
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState("");
 
@@ -919,9 +1186,15 @@ function AuthDialog({
     setLocalError("");
     onClearError();
     try {
-      await onSignIn(email.trim(), password);
+      if (mode === "sign-in") {
+        await onSignIn(email.trim(), password);
+      } else {
+        await onSignUp(email.trim(), password);
+      }
     } catch (signInError) {
-      setLocalError(`Couldn't sign in: ${messageFrom(signInError)}`);
+      setLocalError(
+        `${mode === "sign-in" ? "Couldn't sign in" : "Couldn't create your account"}: ${messageFrom(signInError)}`,
+      );
     } finally {
       setSubmitting(false);
     }
@@ -937,8 +1210,12 @@ function AuthDialog({
         </button>
         <div className="dialog-icon"><LogIn size={20} /></div>
         <span className="dialog-kicker">FAMILY LIBRARY</span>
-        <h2 id="auth-title">Welcome back.</h2>
-        <p className="dialog-subtitle">Sign in to add songs, update lyrics, and care for your collection.</p>
+        <h2 id="auth-title">{mode === "sign-in" ? "Welcome back." : "Join the family."}</h2>
+        <p className="dialog-subtitle">
+          {mode === "sign-in"
+            ? "Sign in to access the music shared with your account."
+            : "Create an account to see music shared with Others. An Admin can promote you later."}
+        </p>
         {(localError || error) && <div className="form-error" role="alert">{localError || error}</div>}
         <form onSubmit={(event) => void submit(event)} className="dialog-form">
           <label>
@@ -958,6 +1235,7 @@ function AuthDialog({
               type="password"
               required
               autoComplete="current-password"
+              minLength={mode === "sign-up" ? 8 : undefined}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               placeholder="Your password"
@@ -965,10 +1243,25 @@ function AuthDialog({
           </label>
           <button className="primary-button submit-button" type="submit" disabled={submitting}>
             {submitting ? <LoaderCircle size={16} className="spin" /> : <LogIn size={16} />}
-            {submitting ? "Signing in..." : "Sign in"}
+            {submitting
+              ? mode === "sign-in" ? "Signing in..." : "Creating account..."
+              : mode === "sign-in" ? "Sign in" : "Create account"}
           </button>
         </form>
-        <p className="auth-footnote">Accounts are created by your Supabase administrator.</p>
+        <p className="auth-footnote">
+          {mode === "sign-in" ? "New here? " : "Already have an account? "}
+          <button
+            className="text-button"
+            type="button"
+            onClick={() => {
+              setMode((current) => current === "sign-in" ? "sign-up" : "sign-in");
+              setLocalError("");
+              onClearError();
+            }}
+          >
+            {mode === "sign-in" ? "Create an account" : "Sign in"}
+          </button>
+        </p>
       </section>
     </div>
   );
@@ -991,6 +1284,9 @@ function TrackDialog({
   const [lyrics, setLyrics] = useState(track?.lyrics ?? "");
   const [kinescopeId, setKinescopeId] = useState(track?.kinescope_id ?? "");
   const [sunoUrl, setSunoUrl] = useState(track?.suno_url ?? "");
+  const [audienceRoles, setAudienceRoles] = useState<TrackAudienceRole[]>(
+    track?.audience_roles ?? ["Family"],
+  );
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [mediaType, setMediaType] = useState<Track["media_type"]>(
@@ -1023,6 +1319,10 @@ function TrackDialog({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (audienceRoles.length === 0) {
+      setValidationError("Choose at least one audience role for this song.");
+      return;
+    }
     if (!title.trim()) {
       setValidationError("Add a title so your family can find this item.");
       return;
@@ -1057,6 +1357,7 @@ function TrackDialog({
       audio_path: track?.audio_path ?? null,
       suno_url: normalizedSunoUrl,
       kinescope_id: kinescopeId,
+      audience_roles: audienceRoles,
       lyrics,
       cover_path: track?.cover_path ?? null,
       audioFile,
@@ -1105,6 +1406,29 @@ function TrackDialog({
               </select>
             </label>
           </div>
+          <fieldset className="role-picker">
+            <legend>Visible to</legend>
+            <div className="role-options">
+              {TRACK_AUDIENCE_ROLES.map((role) => (
+                <label className="role-option" key={role}>
+                  <input
+                    type="checkbox"
+                    checked={audienceRoles.includes(role)}
+                    onChange={(event) => {
+                      setAudienceRoles((roles) =>
+                        event.target.checked
+                          ? [...roles, role]
+                          : roles.filter((existing) => existing !== role),
+                      );
+                      setValidationError("");
+                    }}
+                  />
+                  <span>{role}</span>
+                </label>
+              ))}
+            </div>
+            <small className="field-hint">Admins can see every song. Select the account roles allowed to see this one.</small>
+          </fieldset>
           {mediaType !== "video" && (
             <>
               <label>

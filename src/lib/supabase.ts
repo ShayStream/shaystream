@@ -10,6 +10,11 @@ export const supabase =
     ? createClient(supabaseUrl, supabaseAnonKey)
     : null;
 
+export type AccountRole = "Admin" | "Family" | "Others";
+export type TrackAudienceRole = Exclude<AccountRole, "Admin">;
+export const ACCOUNT_ROLES: AccountRole[] = ["Admin", "Family", "Others"];
+export const TRACK_AUDIENCE_ROLES: TrackAudienceRole[] = ["Family", "Others"];
+
 export type Track = {
   id: string;
   title: string;
@@ -19,6 +24,7 @@ export type Track = {
   audio_path: string | null;
   suno_url: string | null;
   kinescope_id: string | null;
+  audience_roles: TrackAudienceRole[];
   lyrics: string | null;
   cover_path: string | null;
   created_at: string;
@@ -29,6 +35,11 @@ export type TrackDraft = Omit<Track, "id" | "created_at" | "updated_at"> & {
   id?: string;
   audioFile: File | null;
   coverFile: File | null;
+};
+
+export type AccountRoleRecord = {
+  email: string;
+  role: AccountRole;
 };
 
 export function getMediaUrl(path: string | null): string | null {

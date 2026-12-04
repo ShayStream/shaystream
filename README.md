@@ -1,6 +1,6 @@
 # ShayStreams
 
-A family music library for MP3s, published Suno songs, Kinescope videos, and lyrics. Browse and play without signing in; sign in with an account created in Supabase to add, edit, or remove content.
+A family music library for MP3s, published Suno songs, Kinescope videos, and lyrics. Songs can be assigned to Family and Others audiences. Admin accounts manage songs and account roles.
 
 ## Run locally
 
@@ -15,11 +15,22 @@ The project URL is prefilled from your message. The app treats `your_publishable
 
 1. Create a Supabase project.
 2. In **Project Settings → API**, copy the project URL and publishable/anon key to `.env.local`. Never put a `service_role` key in this frontend.
-3. In the Supabase SQL Editor, run [`supabase/schema.sql`](./supabase/schema.sql).
-4. In **Authentication → Providers / Sign Up**, disable public sign-ups. Create each family editor account yourself in **Authentication → Users**.
-5. Restart the Vite server after editing `.env.local`.
+3. In the Supabase SQL Editor, run [`supabase/schema.sql`](./supabase/schema.sql). It safely adds role columns, role policies, and role-management functions to existing projects. Existing accounts become Others, except any existing Admin.
+4. In **Authentication → Providers / Sign Up**, enable email sign-ups. New sign-ups default to Others.
+5. Promote the owner's account to Admin once in the SQL Editor, replacing the email with the owner's account:
 
-The SQL makes the library metadata readable without signing in and allows only authenticated users to change it. The `family-media` storage bucket is public so anyone with access to the site can stream its MP3s and view cover art. Public Suno songs are embedded from Suno and do not need to be uploaded. Upload, replacement, and deletion require a signed-in account. Do not upload audio or artwork that should remain private.
+   ```sql
+   update public.user_roles
+   set role = 'Admin'
+   where user_id = (
+     select id from auth.users where lower(email) = lower('owner@example.com')
+   );
+   ```
+
+6. After signing in as Admin, use **Accounts** to promote users to Admin or Family; everyone else stays Others.
+7. Restart the Vite server after editing `.env.local`.
+
+Admins can see all songs and manage the library. Family accounts can see all songs but cannot change site content. Others accounts (including signed-out visitors, who use the Others audience) see only songs assigned to Others. Only Admin accounts can add, edit, or remove songs or upload media. Account roles and song visibility are enforced by Supabase row-level security, not just by the interface. Public sign-up is available from the site; new accounts default to Others. The `family-media` storage bucket remains public so assigned MP3s and cover art can play in a browser; anyone with a direct media URL may still access it. Do not upload audio or artwork that should remain private. Public Suno songs are embedded from Suno and do not need to be uploaded.
 
 ## Deploy to GitHub Pages
 
