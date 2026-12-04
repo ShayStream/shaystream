@@ -128,6 +128,7 @@ function App() {
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
   const [showLyrics, setShowLyrics] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
+  const [showPasswordRecovery, setShowPasswordRecovery] = useState(false);
   const [showProfileSetup, setShowProfileSetup] = useState(false);
   const [accountRoles, setAccountRoles] = useState<AccountRoleRecord[]>([]);
   const [isLoadingAccountRoles, setIsLoadingAccountRoles] = useState(false);
@@ -264,8 +265,12 @@ function App() {
       if (sessionError) setError(`Couldn't check your sign-in: ${sessionError.message}`);
       setSession(data.session);
     });
-    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
       setSession(nextSession);
+      if (event === "PASSWORD_RECOVERY") {
+        setShowProfileSetup(false);
+        setShowPasswordRecovery(true);
+      }
     });
     return () => {
       active = false;
@@ -537,6 +542,24 @@ function App() {
     if (signInError) throw signInError;
     setShowAuth(false);
     setNotice("You're signed in.");
+  };
+
+  const sendPasswordReset = async (email: string) => {
+    if (!supabase) throw new Error("Connect Supabase before requesting a password reset.");
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin,
+    });
+    if (resetError) throw resetError;
+    setShowAuth(false);
+    setNotice("If an account exists for that email, you'll receive a password reset link.");
+  };
+
+  const updateRecoveredPassword = async (password: string) => {
+    if (!supabase) throw new Error("Connect Supabase before updating your password.");
+    const { error: updateError } = await supabase.auth.updateUser({ password });
+    if (updateError) throw updateError;
+    setShowPasswordRecovery(false);
+    setNotice("Your password has been updated.");
   };
 
   const signUp = async (
@@ -1187,6 +1210,7 @@ function App() {
           onClose={() => setShowAuth(false)}
           onSignIn={signIn}
           onSignUp={signUp}
+          onForgotPassword={sendPasswordReset}
           error={error}
           onClearError={() => setError("")}
         />
@@ -1199,8 +1223,11 @@ function App() {
           onSave={saveTrack}
         />
       )}
-      {showProfileSetup && session && (
+      {showProfileSetup && !showPasswordRecovery && session && (
         <ProfileSetupDialog onSave={saveProfile} />
+      )}
+      {showPasswordRecovery && (
+        <PasswordRecoveryDialog onSave={updateRecoveredPassword} />
       )}
     </main>
   );
@@ -1304,6 +1331,7 @@ function AuthDialog({
   onClose,
   onSignIn,
   onSignUp,
+  onForgotPassword,
   error,
   onClearError,
 }: {
@@ -1315,6 +1343,7 @@ function AuthDialog({
     firstName: string,
     lastName: string,
   ) => Promise<void>;
+  onForgotPassword: (email: string) => Promise<void>;
   error: string;
   onClearError: () => void;
 }) {
@@ -1325,6 +1354,7 @@ function AuthDialog({
   const [mode, setMode] = useState<"sign-in" | "sign-up">("sign-in");
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState("");
+  const emailInputRef = useRef<HTMLInputElement>(null);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -1341,6 +1371,20 @@ function AuthDialog({
       setLocalError(
         `${mode === "sign-in" ? "Couldn't sign in" : "Couldn't create your account"}: ${messageFrom(signInError)}`,
       );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const requestPasswordReset = async () => {
+    if (!emailInputRef.current?.reportValidity()) return;
+    setSubmitting(true);
+    setLocalError("");
+    onClearError();
+    try {
+      await onForgotPassword(email.trim());
+    } catch (resetError) {
+      setLocalError(`Couldn't send a reset email: ${messageFrom(resetError)}`);
     } finally {
       setSubmitting(false);
     }
@@ -1393,6 +1437,7 @@ function AuthDialog({
           <label>
             Email
             <input
+              ref={emailInputRef}
               type="email"
               required
               autoComplete="username"
@@ -1413,6 +1458,18 @@ function AuthDialog({
               placeholder="Your password"
             />
           </label>
+          {mode === "sign-in" && (
+            <div className="forgot-password-row">
+              <button
+                className="text-button"
+                type="button"
+                onClick={() => void requestPasswordReset()}
+                disabled={submitting}
+              >
+                {submitting ? "Sending reset link..." : "Forgot password?"}
+              </button>
+            </div>
+          )}
           <button className="primary-button submit-button" type="submit" disabled={submitting}>
             {submitting ? <LoaderCircle size={16} className="spin" /> : <LogIn size={16} />}
             {submitting
@@ -1434,6 +1491,84 @@ function AuthDialog({
             {mode === "sign-in" ? "Create an account" : "Sign in"}
           </button>
         </p>
+      </section>
+    </div>
+  );
+}
+
+function PasswordRecoveryDialog({
+  onSave,
+}: {
+  onSave: (password: string) => Promise<void>;
+}) {
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError("");
+    if (password !== confirmPassword) {
+      setError("The passwords don't match.");
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      await onSave(password);
+    } catch (saveError) {
+      setError(`Couldn't update your password: ${messageFrom(saveError)}`);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section
+        className="dialog-card auth-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="password-recovery-title"
+      >
+        <div className="dialog-icon"><LogIn size={20} /></div>
+        <span className="dialog-kicker">ACCOUNT SECURITY</span>
+        <h2 id="password-recovery-title">Choose a new password.</h2>
+        <p className="dialog-subtitle">
+          Set a new password to finish recovering your account.
+        </p>
+        {error && <div className="form-error" role="alert">{error}</div>}
+        <form onSubmit={(event) => void submit(event)} className="dialog-form">
+          <label>
+            New password
+            <input
+              type="password"
+              autoComplete="new-password"
+              minLength={8}
+              required
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="At least 8 characters"
+            />
+          </label>
+          <label>
+            Confirm new password
+            <input
+              type="password"
+              autoComplete="new-password"
+              minLength={8}
+              required
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              placeholder="Enter your new password again"
+            />
+          </label>
+          <button className="primary-button submit-button" type="submit" disabled={isSaving}>
+            {isSaving ? <LoaderCircle size={16} className="spin" /> : <Check size={16} />}
+            {isSaving ? "Updating password..." : "Update password"}
+          </button>
+        </form>
       </section>
     </div>
   );

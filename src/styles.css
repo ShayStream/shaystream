@@ -458,6 +458,8 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .dialog-form input::placeholder, .dialog-form textarea::placeholder { color: #9da69f; }
 .required { color: #b35e4e; }
 .submit-button { width: 100%; margin-top: 3px; }
+.forgot-password-row { display: flex; justify-content: flex-end; margin-top: -7px; }
+.forgot-password-row .text-button { font-size: 10px; }
 .auth-footnote { margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--line); color: var(--muted); text-align: center; font-size: 9px; }
 .text-button {
   padding: 0;

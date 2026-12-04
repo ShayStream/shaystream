@@ -17,7 +17,8 @@ The project URL is prefilled from your message. The app treats `your_publishable
 2. In **Project Settings → API**, copy the project URL and publishable/anon key to `.env.local`. Never put a `service_role` key in this frontend.
 3. In the Supabase SQL Editor, run [`supabase/schema.sql`](./supabase/schema.sql). It safely adds role policies, role-management functions, and account profiles to existing projects. Existing accounts keep their roles; profiles are populated from existing name metadata when available.
 4. In **Authentication → Providers / Sign Up**, enable email sign-ups. Sign-up requires first name, last name, email, and password. New accounts default to Others.
-5. Promote the owner's account to Admin once in the SQL Editor, replacing the email with the owner's account:
+5. In **Authentication → URL Configuration**, add `https://shaystream.github.io/**` to the Redirect URLs list so password-reset links return to the site. For local testing, also add `http://localhost:5173/**`.
+6. Promote the owner's account to Admin once in the SQL Editor, replacing the email with the owner's account:
 
    ```sql
    update public.user_roles
@@ -27,8 +28,8 @@ The project URL is prefilled from your message. The app treats `your_publishable
    );
    ```
 
-6. After signing in as Admin, open the **Roles** tab to promote users to Admin or Family; everyone else stays Others.
-7. Restart the Vite server after editing `.env.local`.
+7. After signing in as Admin, open the **Roles** tab to promote users to Admin or Family; everyone else stays Others.
+8. Restart the Vite server after editing `.env.local`.
 
 Admins can see all songs and manage the library. Only Admin accounts see the **Roles** tab, where they can change account roles. Family accounts can see all songs but cannot change site content. Others accounts (including signed-out visitors, who use the Others audience) see only songs assigned to Others. Only Admin accounts can add, edit, or remove songs or upload media. Account roles and song visibility are enforced by Supabase row-level security, not just by the interface. New sign-ups must provide first and last names and default to Others. Existing signed-in accounts without a saved name must provide one before continuing. The `family-media` storage bucket remains public so assigned MP3s and cover art can play in a browser; anyone with a direct media URL may still access it. Do not upload audio or artwork that should remain private. Public Suno songs are embedded from Suno and do not need to be uploaded.
 
